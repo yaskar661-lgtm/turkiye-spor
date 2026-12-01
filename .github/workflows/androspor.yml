@@ -14,12 +14,12 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: '3.12'
 
       - name: Install Dependencies
         run: |
@@ -31,9 +31,9 @@ jobs:
       - name: Commit and Push
         run: |
           git config --global user.name "GitHub Action"
-          git config --global user.email "action@github.com
+          git config --global user.email "action@github.com"
           git add androstream/
-          
+
           # Eğer değişiklik yoksa hata vermeden devam etmesi için || exit 0 kullanıyoruz
           git commit -m "Otomatik Güncelleme: umitmodstream kanalları yenilendi" || exit 0
           git push
