@@ -35,5 +35,5 @@ jobs:
           git add androstream/
 
           # Eğer değişiklik yoksa hata vermeden devam etmesi için || exit 0 kullanıyoruz
-          git commit -m "Otomatik Güncelleme: umitmodstream kanalları yenilendi" || exit 0
+          git commit -m "Otomatik Güncelleme: androstream kanalları yenilendi $(date +'%Y-%m-%d %H:%M:%S')" || exit 0
           git push
