@@ -1,140 +1,153 @@
-import requests
-import re
-import os
-import urllib3
-import warnings
 import concurrent.futures
+import os
+import re
+import warnings
+import requests
+import urllib3
 
-# --- AYARLAR ---
-warnings.filterwarnings('ignore')
+warnings.filterwarnings("ignore")
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 }
 
-# DOSYAYA YAZILACAK BAŞLIK (Senin orijinal başlığın)
 M3U8_HEADER = """#EXTM3U
 #EXT-X-VERSION:3
 #EXT-X-STREAM-INF:BANDWIDTH=5500000,AVERAGE-BANDWIDTH=8976000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",FRAME-RATE=25"""
 
 OUTPUT_FOLDER = "androstream"
 BASE_PATTERN = "https://mahsunsports{}.xyz"
+TEST_CHANNEL = "androstreamlivebs1"
 
-# KANAL LİSTESİ
 CHANNELS = [
     "androstreamlivebiraz1", "androstreamlivebs1", "androstreamlivebs2", "androstreamlivebs3",
     "androstreamlivebs4", "androstreamlivebs5", "androstreamlivebsm1", "androstreamlivebsm2",
-    "androstreamlivess1", "androstreamlivess2", "androstreamlivessplus1", "androstreamliveidm", "androstreamlivecbcs", "androstreamlivessplus2", "androstreamlivets", "androstreamlivets1",
+    "androstreamlivess1", "androstreamlivess2", "androstreamlivessplus1", "androstreamliveidm",
+    "androstreamlivecbcs", "androstreamlivessplus2", "androstreamlivets", "androstreamlivets1",
     "androstreamlivets2", "androstreamlivets3", "androstreamlivets4", "androstreamlivesm1",
     "androstreamlivesm2", "androstreamlivees1", "androstreamlivees2", "androstreamlivetb",
     "androstreamlivetb1", "androstreamlivetb2", "androstreamlivetb3", "androstreamlivetb4",
     "androstreamlivetb5", "androstreamlivetb6", "androstreamlivetb7", "androstreamlivetb8",
     "androstreamliveexn", "androstreamliveexn1", "androstreamliveexn2", "androstreamliveexn3",
     "androstreamliveexn4", "androstreamliveexn5", "androstreamliveexn6", "androstreamliveexn7",
-    "androstreamliveexn8"
+    "androstreamliveexn8", "androstreamlivetrt1", "androstreamlivetrts", "androstreamlivetrtsy", "androstreamliveatv", "androstreamliveas", "androstreamliveht", "androstreamlivenba", "androstreamlivetv85", "androstreamlivefb",
 ]
 
-def check_domain(index):
-    """12-99 arası domainleri hızlıca test eder."""
-    url = BASE_PATTERN.format(index)
+BASEURLS_RE = re.compile(r"baseurls\s*=\s*\[(.*?)\]", re.DOTALL | re.IGNORECASE)
+
+
+def parse_baseurls(html_text: str) -> list[str]:
+    match = BASEURLS_RE.search(html_text)
+    if not match:
+        return []
+    cleaned = (
+        match.group(1)
+        .replace('"', "")
+        .replace("'", "")
+        .replace("\n", "")
+        .replace("\r", "")
+    )
+    return list({
+        u.strip().rstrip("/")
+        for u in cleaned.split(",")
+        if u.strip().startswith("http")
+    })
+
+
+def check_event_domain(index: int):
+    base_url = BASE_PATTERN.format(index)
+    event_url = f"{base_url}/event.html?id={TEST_CHANNEL}"
     try:
-        response = requests.get(url, headers=HEADERS, timeout=5, verify=False)
-        if response.status_code == 200:
-            return url
-    except:
+        resp = requests.get(event_url, headers=HEADERS, timeout=4, verify=False)
+        if resp.status_code == 200:
+            servers = parse_baseurls(resp.text)
+            if servers:
+                return base_url, servers
+    except requests.RequestException:
         return None
     return None
 
-def main():
-    # Klasör yoksa oluştur
-    if not os.path.exists(OUTPUT_FOLDER):
-        os.makedirs(OUTPUT_FOLDER)
 
-    print("🔍 Andro Panel aktif domaini aranıyor (12-99 arası)...")
-    
-    # 1. Aktif Domaini Bul
+def build_m3u8_url(server: str, channel_id: str) -> str:
+    server = server.rstrip("/")
+    if "checklist" in server:
+        url = f"{server}/{channel_id}.m3u8"
+    else:
+        url = f"{server}/checklist/{channel_id}.m3u8"
+    return url.replace("checklist//", "checklist/")
+
+
+def test_server(server: str, referer: str) -> str | None:
+    test_url = build_m3u8_url(server, TEST_CHANNEL)
+    try:
+        resp = requests.get(
+            test_url,
+            headers={**HEADERS, "Referer": referer},
+            timeout=4,
+            verify=False,
+        )
+        if resp.status_code == 200:
+            return server.rstrip("/")
+    except requests.RequestException:
+        return None
+    return None
+
+
+def main():
+    os.makedirs(OUTPUT_FOLDER, exist_ok=True)
+    print("🔍 Event URL üzerinden aktif domain ve baseurls aranıyor (12-99)...")
+
     active_site = None
+    servers = []
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=20) as executor:
-        futures = [executor.submit(check_domain, i) for i in range(12, 100)]
+        futures = [executor.submit(check_event_domain, i) for i in range(12, 100)]
         for future in concurrent.futures.as_completed(futures):
             result = future.result()
             if result:
-                active_site = result
-                executor.shutdown(wait=False, cancel_futures=True)
+                active_site, servers = result
+                for f in futures:
+                    f.cancel()
                 break
 
-    if not active_site:
-        print("❌ 12 ile 99 arasında aktif site bulunamadı.")
+    if not active_site or not servers:
+        print("❌ Aktif domain veya baseurls bulunamadı.")
         return
 
-    print(f"✅ Güncel domain bulundu: {active_site}")
-    
-    # 2. Event sayfasından sunucuları (baseurls) çek
-    event_url = f"{active_site}/event.html?id=androstreamlivebs1"
-    print("⚙️ Sunucu listesi çekiliyor...")
-    
-    try:
-        r2 = requests.get(event_url, headers=HEADERS, verify=False, timeout=10)
-        h2_text = r2.text
-    except Exception as e:
-        print(f"❌ Event sayfası alınamadı. Hata: {e}")
-        return
-        
-    baseurl_match = re.search(r'baseurls\s*=\s*\[(.*?)\]', h2_text, re.DOTALL | re.IGNORECASE)
-    if not baseurl_match: 
-        print("❌ baseurls dizisi event sayfasında bulunamadı.")
-        return
-        
-    urls_text = baseurl_match.group(1).replace('"', '').replace("'", "").replace("\n", "").replace("\r", "")
-    servers = list(set([url.strip() for url in urls_text.split(',') if url.strip().startswith("http")]))
-    
-    if not servers:
-        print("❌ Aktif sunucu URL'si ayıklanamadı.")
-        return
+    print(f"✅ Aktif domain: {active_site} ({len(servers)} sunucu bulundu)")
+    print("⚡ Sunucular paralel test ediliyor...")
 
-    # 3. Çekilen sunuculardan çalışanını test et
-    print("⚡ Çalışan sunucu test ediliyor...")
     active_server = None
-    test_id = "androstreamlivebs1"
-    
-    for server in servers:
-        server = server.rstrip('/')
-        test_url = f"{server}/{test_id}.m3u8" if "checklist" in server else f"{server}/checklist/{test_id}.m3u8"
-        test_url = test_url.replace("checklist//", "checklist/")
-        try:
-            # Referer vererek test ediyoruz
-            temp_response = requests.get(test_url, headers={'Referer': active_site + "/"}, verify=False, timeout=5)
-            if temp_response.status_code == 200: 
-                active_server = server
+    referer = active_site + "/"
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(10, len(servers))) as executor:
+        s_futures = [executor.submit(test_server, srv, referer) for srv in servers]
+        for future in concurrent.futures.as_completed(s_futures):
+            ok_server = future.result()
+            if ok_server:
+                active_server = ok_server
+                for f in s_futures:
+                    f.cancel()
                 break
-        except: 
-            continue
 
     if not active_server:
-        print("❌ Çalışan alt sunucu (m3u8 kaynağı) bulunamadı.")
+        print("❌ Çalışan yayın sunucusu bulunamadı.")
         return
 
     print(f"🎯 Aktif yayın sunucusu: {active_server}")
-    print(f"📂 Dosyalar '{OUTPUT_FOLDER}' klasörüne yazılıyor...\n")
-
-    # 4. Kanalları umitmodstream klasörüne kaydet
-    count = 0
     for cid in CHANNELS:
-        # Link yapısını kur (checklist yolunu ayarla)
-        furl = f"{active_server}/{cid}.m3u8" if "checklist" in active_server else f"{active_server}/checklist/{cid}.m3u8"
-        furl = furl.replace("checklist//", "checklist/")
-        
-        # Dosya içeriği (İstersen sonradan #EXTVLCOPT:http-referrer eklenebilir ama şu an orijinal formatında)
+        furl = build_m3u8_url(active_server, cid)
         file_content = f"{M3U8_HEADER}\n{furl}"
-        
         file_path = os.path.join(OUTPUT_FOLDER, f"{cid}.m3u8")
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(file_content)
-        count += 1
 
-    print(f"🏁 İşlem Tamamlandı! Toplam {count} adet .m3u8 dosyası güncellendi.")
+    print(f"🏁 Tamamlandı! {len(CHANNELS)} dosya '{OUTPUT_FOLDER}' klasörüne yazıldı.")
+
 
 if __name__ == "__main__":
     main()
