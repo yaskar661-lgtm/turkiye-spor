@@ -35,7 +35,7 @@ CHANNELS = [
     "androstreamlivetb5", "androstreamlivetb6", "androstreamlivetb7", "androstreamlivetb8",
     "androstreamliveexn", "androstreamliveexn1", "androstreamliveexn2", "androstreamliveexn3",
     "androstreamliveexn4", "androstreamliveexn5", "androstreamliveexn6", "androstreamliveexn7",
-    "androstreamliveexn8", "androstreamlivetrt1", "androstreamlivetrts", "androstreamlivetrtsy", "androstreamliveatv", "androstreamliveas", "androstreamliveht", "androstreamlivenba", "androstreamlivetv85", "androstreamlivefb",
+    "androstreamliveexn8", "androstreamlivetrt1", "androstreamlivetrts", "androstreamlivetrtsy", "androstreamliveatv", "androstreamliveas", "androstreamliveht", "androstreamlivenba", "androstreamlivetv85", "androstreamlivefb", "androstreamlivesptstv", "androstreamlivegs",
 ]
 
 BASEURLS_RE = re.compile(r"baseurls\s*=\s*\[(.*?)\]", re.DOTALL | re.IGNORECASE)
